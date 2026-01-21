@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+  <title>Mobile Tetris</title>
+  <style>
+    :root{
+      --bg:#0b1020; --card:#0f172a; --line:#1f2a44;
+      --txt:#e5e7eb; --sub:#9ca3af; --accent:#38bdf8;
+      --btn:#111a33; --btn2:#16224a;
+    }
+    *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+    body{
+      margin:0; background: radial-gradient(1200px 700px at 20% 0%, #172554, var(--bg));
+      color:var(--txt); font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans KR", sans-serif;
+      min-height:100vh; display:flex; align-items:center; justify-content:center; padding:16px;
+    }
+    .wrap{width:min(520px, 100%);}
+    .card{
+      background:linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.03));
+      border:1px solid rgba(255,255,255,.10);
+      border-radius:18px; padding:14px; box-shadow: 0 14px 40px rgba(0,0,0,.35);
+    }
+    .top{
+      display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:10px;
+    }
+    .title{font-size:18px; font-weight:800; letter-spacing:.2px;}
+    .hint{font-size:12px; color:var(--sub); margin-top:2px; line-height:1.3;}
+    .stats{
+      display:flex; gap:10px; align-items:center; justify-content:flex-end; flex-wrap:wrap;
+      font-size:12px; color:var(--sub);
+    }
+    .pill{
+      background:rgba(15,23,42,.6);
+      border:1px solid rgba(255,255,255,.12);
+      border-radius:999px; padding:6px 10px;
+    }
+    .boardRow{
+      display:grid; grid-template-columns: 1fr 120px; gap:12px;
+      align-items:start;
+    }
+    @media (max-width:420px){
+      .boardRow{grid-template-columns: 1fr 92px;}
+    }
+    canvas{
+      width:100%; height:auto; display:block;
+      background: rgba(2,6,23,.55);
+      border:1px solid rgba(255,255,255,.10);
+      border-radius:14px;
+      touch-action:none;
+    }
+    .side{
+      display:flex; flex-direction:column; gap:10px;
+    }
+    .panel{
+      background:rgba(2,6,23,.35);
+      border:1px solid rgba(255,255,255,.10);
+      border-radius:14px; padding:10px;
+    }
+    .panel h3{margin:0 0 8px 0; font-size:12px; color:var(--sub); font-weight:700; letter-spacing:.3px;}
+    .btnRow{
+      display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-top:12px;
+    }
+    button{
+      appearance:none; border:none; border-radius:14px;
+      background: linear-gradient(180deg, rgba(56,189,248,.22), rgba(56,189,248,.10));
+      border:1px solid rgba(56,189,248,.35);
+      color:var(--txt); padding:12px 10px; font-weight:800;
+      box-shadow: 0 10px 18px rgba(0,0,0,.25);
+      cursor:pointer;
+    }
+    button.secondary{
+      background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.06));
+      border:1px solid rgba(255,255,255,.18);
+      font-weight:700;
+    }
+    button:active{transform: translateY(1px);}
+
+    /* Mobile controls */
+    .controls{
+      margin-top:12px;
+      display:grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap:10px;
+    }
+    .pad{
+      display:grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(2, 54px);
+      gap:10px;
+    }
+    .pad button{padding:0; font-size:16px;}
+    .pad .left{grid-column:1; grid-row:1 / span 2;}
+    .pad .right{grid-column:3; grid-row:1 / span 2;}
+    .pad .down{grid-column:2; grid-row:2;}
+    .pad .rot{grid-column:2; grid-row:1;}
+    .actions{
+      display:grid;
+      grid-template-rows: 54px 54px;
+      gap:10px;
+    }
+    .small{font-size:12px; color:var(--sub); margin-top:8px; line-height:1.4;}
+    .footerTip{
+      margin-top:10px; font-size:12px; color:var(--sub);
+      text-align:center;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="top">
+        <div>
+          <div class="title">📱 Mobile Tetris</div>
+          <div class="hint">스와이프/버튼 터치로 조작 · 라인 지우면 점수 상승</div>
+        </div>
+        <div class="stats">
+          <div class="pill">Score: <b id="score">0</b></div>
+          <div class="pill">High: <b id="highScore">0</b></div>
+          <div class="pill">Lines: <b id="lines">0</b></div>
+          <div class="pill">Level: <b id="level">1</b></div>
+        </div>
+      </div>
+
+      <div class="boardRow">
+        <canvas id="game" width="240" height="480"></canvas>
+        <div class="side">
+          <div class="panel">
+            <h3>NEXT</h3>
+            <canvas id="next" width="96" height="96"></canvas>
+          </div>
+          <div class="panel">
+            <h3>HOLD</h3>
+            <canvas id="hold" width="96" height="96"></canvas>
+            <div class="small">홀드: 길게 누르기(보드) / HOLD 버튼</div>
+          </div>
+          <div class="btnRow">
+            <button id="startBtn">START</button>
+            <button class="secondary" id="pauseBtn">PAUSE</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="pad">
+          <button class="left secondary" id="leftBtn">◀</button>
+          <button class="rot" id="rotBtn">⟳</button>
+          <button class="right secondary" id="rightBtn">▶</button>
+          <button class="down secondary" id="downBtn">▼</button>
+        </div>
+        <div class="actions">
+          <button id="hardBtn">HARD DROP</button>
+          <button class="secondary" id="holdBtn">HOLD</button>
+        </div>
+      </div>
+
+      <div class="footerTip">
+        제스처: <b>좌/우 스와이프</b>=이동 · <b>탭</b>=회전 ·
+        <b>아래 스와이프</b>=소프트드롭 · <b>위 스와이프</b>=하드드롭
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // ===== Canvas setup =====
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const nextC = document.getElementById('next');
+  const nextCtx = nextC.getContext('2d');
+  const holdC = document.getElementById('hold');
+  const holdCtx = holdC.getContext('2d');
+
+  const scoreEl = document.getElementById('score');
+  const highScoreEl = document.getElementById('highScore');
+  const linesEl = document.getElementById('lines');
+  const levelEl = document.getElementById('level');
+
+  const W = 10, H = 20;
+  const cell = 24;     // internal pixel scale for main canvas (240x480)
+  const miniCell = 24; // 96x96 -> 4x4
+
+  // ===== High Score (localStorage) =====
+  const HS_KEY = 'tetris_high_score_v1';
+  let highScore = 0;
+
+  function loadHighScore(){
+    const v = Number(localStorage.getItem(HS_KEY) || 0);
+    highScore = Number.isFinite(v) ? v : 0;
+    if (highScoreEl) highScoreEl.textContent = highScore;
+  }
+  function maybeUpdateHighScore(){
+    if (score > highScore){
+      highScore = score;
+      localStorage.setItem(HS_KEY, String(highScore));
+      if (highScoreEl) highScoreEl.textContent = highScore;
+    }
+  }
+
+  // ===== "정통 느낌" 레벨별 낙하 속도 테이블 (ms) =====
+  const DROP_TABLE_MS = [
+    800, 720, 630, 550, 470,
+    400, 330, 270, 220, 180,
+    150, 125, 105, 90, 80,
+    72, 65, 58, 52, 47
+  ];
+  function getDropInterval(level){
+    const idx = Math.min(Math.max(level, 1), DROP_TABLE_MS.length) - 1;
+    return DROP_TABLE_MS[idx];
+  }
+
+  // ===== Game state =====
+  let board, cur, next, hold = null, holdUsed = false;
+  let score = 0, lines = 0, level = 1;
+  let dropInterval = getDropInterval(1); // ms
+  let lastTime = 0, acc = 0;
+  let running = false, paused = false;
+
+  const COLORS = {
+    I: '#22c55e',
+    O: '#f59e0b',
+    T: '#a78bfa',
+    S: '#38bdf8',
+    Z: '#fb7185',
+    J: '#60a5fa',
+    L: '#f97316'
+  };
+
+  const SHAPES = {
+    I: [
+      [0,0,0,0],
+      [1,1,1,1],
+      [0,0,0,0],
+      [0,0,0,0]
+    ],
+    O: [
+      [0,1,1,0],
+      [0,1,1,0],
+      [0,0,0,0],
+      [0,0,0,0]
+    ],
+    T: [
+      [0,1,0,0],
+      [1,1,1,0],
+      [0,0,0,0],
+      [0,0,0,0]
+    ],
+    S: [
+      [0,1,1,0],
+      [1,1,0,0],
+      [0,0,0,0],
+      [0,0,0,0]
+    ],
+    Z: [
+      [1,1,0,0],
+      [0,1,1,0],
+      [0,0,0,0],
+      [0,0,0,0]
+    ],
+    J: [
+      [1,0,0,0],
+      [1,1,1,0],
+      [0,0,0,0],
+      [0,0,0,0]
+    ],
+    L: [
+      [0,0,1,0],
+      [1,1,1,0],
+      [0,0,0,0],
+      [0,0,0,0]
+    ]
+  };
+
+  const PIECES = Object.keys(SHAPES);
+
+  function emptyBoard() {
+    return Array.from({length:H}, () => Array(W).fill(null));
+  }
+
+  function cloneMatrix(m) { return m.map(r => r.slice()); }
+
+  function newPiece(type) {
+    const m = cloneMatrix(SHAPES[type]);
+    return { type, m, x: 3, y: 0 };
+  }
+
+  function randPiece() {
+    const t = PIECES[(Math.random()*PIECES.length)|0];
+    return newPiece(t);
+  }
+
+  function collide(b, p) {
+    for (let y=0; y<4; y++) for (let x=0; x<4; x++) {
+      if (!p.m[y][x]) continue;
+      const bx = p.x + x, by = p.y + y;
+      if (bx < 0 || bx >= W || by >= H) return true;
+      if (by >= 0 && b[by][bx]) return true;
+    }
+    return false;
+  }
+
+  function merge(b, p) {
+    for (let y=0; y<4; y++) for (let x=0; x<4; x++) {
+      if (!p.m[y][x]) continue;
+      const bx = p.x + x, by = p.y + y;
+      if (by >= 0) b[by][bx] = p.type;
+    }
+  }
+
+  function rotateMatrix(m) {
+    const r = Array.from({length:4}, () => Array(4).fill(0));
+    for (let y=0; y<4; y++) for (let x=0; x<4; x++) r[x][3-y] = m[y][x];
+    return r;
+  }
+
+  function tryRotate() {
+    const old = cur.m;
+    const rotated = rotateMatrix(cur.m);
+    cur.m = rotated;
+
+    // simple wall-kick
+    const kicks = [0, -1, 1, -2, 2];
+    for (const k of kicks) {
+      cur.x += k;
+      if (!collide(board, cur)) return;
+      cur.x -= k;
+    }
+    cur.m = old;
+  }
+
+  function clearLines() {
+    let cleared = 0;
+    outer: for (let y=H-1; y>=0; ) {
+      for (let x=0; x<W; x++) if (!board[y][x]) { y--; continue outer; }
+      board.splice(y,1);
+      board.unshift(Array(W).fill(null));
+      cleared++;
+    }
+    if (cleared) {
+      lines += cleared;
+
+      // scoring: 1=100,2=300,3=500,4=800 * level (정통에 가까운 기본)
+      const base = [0,100,300,500,800][cleared] || 0;
+      score += base * level;
+
+      // 정통 느낌: 10라인마다 레벨업
+      const newLevel = 1 + Math.floor(lines / 10);
+      if (newLevel !== level) {
+        level = newLevel;
+        dropInterval = getDropInterval(level);
+      }
+
+      syncUI();
+    }
+  }
+
+  function spawn() {
+    cur = next || randPiece();
+    next = randPiece();
+    holdUsed = false;
+
+    // spawn at top center
+    cur.x = 3; cur.y = -1;
+
+    if (collide(board, cur)) {
+      // game over: high score 반영
+      running = false;
+      paused = false;
+      syncUI();
+      draw();
+      alert('Game Over!\\nScore: ' + score);
+    }
+  }
+
+  function hardDrop() {
+    let moved = 0;
+    while (!collide(board, {...cur, y: cur.y+1})) {
+      cur.y++; moved++;
+    }
+    score += moved * 2; // reward
+    lock();
+  }
+
+  function softDrop() {
+    if (!collide(board, {...cur, y: cur.y+1})) {
+      cur.y++;
+      score += 1;
+      syncUI();
+    } else {
+      lock();
+    }
+  }
+
+  function lock() {
+    merge(board, cur);
+    clearLines();
+    spawn();
+    syncUI();
+  }
+
+  function move(dx) {
+    cur.x += dx;
+    if (collide(board, cur)) cur.x -= dx;
+  }
+
+  function holdSwap() {
+    if (holdUsed) return;
+    holdUsed = true;
+
+    if (!hold) {
+      hold = newPiece(cur.type);
+      spawn();
+    } else {
+      const t = hold.type;
+      hold = newPiece(cur.type);
+      cur = newPiece(t);
+      cur.x = 3; cur.y = -1;
+      if (collide(board, cur)) {
+        // 아주 드문 케이스: 충돌이면 원복
+        cur = newPiece(hold.type);
+      }
+    }
+    drawHold();
+  }
+
+  function syncUI() {
+    scoreEl.textContent = score;
+    linesEl.textContent = lines;
+    levelEl.textContent = level;
+    maybeUpdateHighScore();
+  }
+
+  // ===== Rendering =====
+  function drawCell(cctx, x, y, color) {
+    const px = x*cell, py = y*cell;
+    cctx.fillStyle = color;
+    cctx.fillRect(px+1, py+1, cell-2, cell-2);
+  }
+
+  function drawGrid() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    // subtle grid
+    ctx.strokeStyle = 'rgba(255,255,255,.06)';
+    for (let x=0; x<=W; x++){
+      ctx.beginPath();
+      ctx.moveTo(x*cell, 0);
+      ctx.lineTo(x*cell, H*cell);
+      ctx.stroke();
+    }
+    for (let y=0; y<=H; y++){
+      ctx.beginPath();
+      ctx.moveTo(0, y*cell);
+      ctx.lineTo(W*cell, y*cell);
+      ctx.stroke();
+    }
+  }
+
+  function drawBoard() {
+    for (let y=0; y<H; y++) for (let x=0; x<W; x++) {
+      const t = board[y][x];
+      if (t) drawCell(ctx, x, y, COLORS[t]);
+    }
+  }
+
+  function drawPiece(p) {
+    for (let y=0; y<4; y++) for (let x=0; x<4; x++) {
+      if (!p.m[y][x]) continue;
+      const bx = p.x + x, by = p.y + y;
+      if (by >= 0) drawCell(ctx, bx, by, COLORS[p.type]);
+    }
+  }
+
+  function drawGhost() {
+    const g = {...cur, y: cur.y};
+    while (!collide(board, {...g, y: g.y+1})) g.y++;
+    ctx.globalAlpha = 0.25;
+    drawPiece(g);
+    ctx.globalAlpha = 1;
+  }
+
+  function drawMini(cctx, piece) {
+    cctx.clearRect(0,0,96,96);
+    cctx.strokeStyle = 'rgba(255,255,255,.10)';
+    cctx.strokeRect(0.5,0.5,95,95);
+    if (!piece) return;
+
+    const m = piece.m;
+    for (let y=0; y<4; y++) for (let x=0; x<4; x++) {
+      if (!m[y][x]) continue;
+      cctx.fillStyle = COLORS[piece.type];
+      cctx.fillRect(x*miniCell+1, y*miniCell+1, miniCell-2, miniCell-2);
+    }
+  }
+
+  function drawNext(){ drawMini(nextCtx, next); }
+  function drawHold(){ drawMini(holdCtx, hold); }
+
+  function draw() {
+    drawGrid();
+    drawBoard();
+
+    if (running) {
+      drawGhost();
+      drawPiece(cur);
+    }
+
+    drawNext();
+    drawHold();
+
+    if (!running) return;
+
+    if (paused) {
+      ctx.fillStyle = 'rgba(0,0,0,.45)';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle = '#e5e7eb';
+      ctx.font = 'bold 22px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('PAUSED', canvas.width/2, canvas.height/2);
+    }
+  }
+
+  // ===== Loop =====
+  function update(t=0) {
+    if (!running) { draw(); return; }
+
+    if (!paused) {
+      const delta = t - lastTime;
+      lastTime = t;
+      acc += delta;
+
+      while (acc > dropInterval) {
+        acc -= dropInterval;
+        if (!collide(board, {...cur, y: cur.y+1})) cur.y++;
+        else lock();
+      }
+    } else {
+      lastTime = t;
+    }
+
+    draw();
+    requestAnimationFrame(update);
+  }
+
+  function reset() {
+    board = emptyBoard();
+    score = 0; lines = 0; level = 1;
+    dropInterval = getDropInterval(level);
+    hold = null;
+    next = randPiece();
+    spawn();
+    syncUI();
+    drawNext();
+    drawHold();
+  }
+
+  // ===== Controls (buttons + gestures + keyboard) =====
+  function onStart() {
+    reset();
+    running = true;
+    paused = false;
+    lastTime = performance.now();
+    acc = 0;
+    requestAnimationFrame(update);
+  }
+  function onPause() {
+    if (!running) return;
+    paused = !paused;
+    draw();
+  }
+
+  document.getElementById('startBtn').addEventListener('click', onStart);
+  document.getElementById('pauseBtn').addEventListener('click', onPause);
+
+  document.getElementById('leftBtn').addEventListener('click', () => running && !paused && (move(-1), draw()));
+  document.getElementById('rightBtn').addEventListener('click', () => running && !paused && (move(1), draw()));
+  document.getElementById('rotBtn').addEventListener('click', () => running && !paused && (tryRotate(), draw()));
+  document.getElementById('downBtn').addEventListener('click', () => running && !paused && (softDrop(), draw()));
+  document.getElementById('hardBtn').addEventListener('click', () => running && !paused && (hardDrop(), draw()));
+  document.getElementById('holdBtn').addEventListener('click', () => running && !paused && (holdSwap(), draw()));
+
+  // Keyboard (PC debug)
+  window.addEventListener('keydown', (e) => {
+    if (!running) return;
+    if (e.key === 'p' || e.key === 'P') { onPause(); return; }
+    if (paused) return;
+
+    if (e.key === 'ArrowLeft') move(-1);
+    else if (e.key === 'ArrowRight') move(1);
+    else if (e.key === 'ArrowUp') tryRotate();
+    else if (e.key === 'ArrowDown') softDrop();
+    else if (e.key === ' ') hardDrop();
+    else if (e.key === 'Shift') holdSwap();
+
+    draw();
+  });
+
+  // Touch gestures
+  let touchStartX=0, touchStartY=0, touchStartT=0;
+  let moved = false;
+  let holdTimer = null;
+  const SWIPE = 26;       // px threshold
+  const LONGPRESS = 420;  // ms
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!running || paused) return;
+    canvas.setPointerCapture(e.pointerId);
+
+    touchStartX = e.clientX;
+    touchStartY = e.clientY;
+    touchStartT = performance.now();
+    moved = false;
+
+    // long press -> hold
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      if (!moved && running && !paused) {
+        holdSwap();
+        draw();
+      }
+    }, LONGPRESS);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!running || paused) return;
+
+    const dx = e.clientX - touchStartX;
+    const dy = e.clientY - touchStartY;
+
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+    const thr = SWIPE;
+
+    if (absX > thr || absY > thr) {
+      moved = true;
+      clearTimeout(holdTimer);
+
+      if (absX > absY) {
+        if (dx > 0) move(1);
+        else move(-1);
+      } else {
+        if (dy > 0) softDrop();
+        else hardDrop();
+      }
+
+      // reset reference for repeated swipes
+      touchStartX = e.clientX;
+      touchStartY = e.clientY;
+      draw();
+    }
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (!running) return;
+    clearTimeout(holdTimer);
+
+    const dt = performance.now() - touchStartT;
+    const dx = e.clientX - touchStartX;
+    const dy = e.clientY - touchStartY;
+    const absX = Math.abs(dx), absY = Math.abs(dy);
+
+    // tap -> rotate (only if not swiped)
+    if (!moved && dt < 250 && absX < 10 && absY < 10 && !paused) {
+      tryRotate();
+      draw();
+    }
+  });
+
+  // Prevent scroll on touch inside canvas
+  canvas.addEventListener('touchstart', (e) => e.preventDefault(), {passive:false});
+  canvas.addEventListener('touchmove', (e) => e.preventDefault(), {passive:false});
+
+  // ===== initial render =====
+  loadHighScore();
+  board = emptyBoard();
+  next = randPiece();
+  cur = randPiece();
+  running = false;
+  syncUI();
+  drawNext();
+  drawHold();
+  draw();
+
+})();
+</script>
+</body>
+</html>
